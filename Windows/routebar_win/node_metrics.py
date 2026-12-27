@@ -98,10 +98,17 @@ class NodeMetrics(QObject):
             return ("停止中" if self.cancelled.is_set() else "测试中", "dim")
         if key not in self.results:
             return "", "dim"
-        ms = self.results[key]
-        if ms is None:
+        sample = self.results[key]
+        if sample is None:
             return "失败", "bad"
-        return f"{ms} ms", "good" if ms < 250 else "text"
+        if isinstance(sample, node_probe.UnexpectedResponse):
+            return f"! {sample.ms} ms", "bad"
+        return f"{sample} ms", "good" if sample < 250 else "text"
+
+    def warning(self, key):
+        if key[0] not in self.pending and isinstance(self.results.get(key), node_probe.UnexpectedResponse):
+            return "测速响应异常（未返回 HTTP 204）。耗时仅供参考，使用前请核验出口。"
+        return ""
 
 
 class TestAllButton(QPushButton):
@@ -137,5 +144,5 @@ class TestAllButton(QPushButton):
             self.setText("测试全部节点")
             self.setEnabled(any(session.targets.get(k[0]) == k for k in self.keys)
                             and not getattr(session.parent(), "busy", False))
-            self.setToolTip(f"通过全部 {len(self.keys)} 个节点测试 HTTPS 延迟，包含筛选外的节点。"
-                            "测试时始终校验证书。")
+            self.setToolTip(f"测试全部 {len(self.keys)} 个节点的统一延迟，包含筛选外的节点。"
+                            "仅测节点响应，出口 IP 另行核验。")

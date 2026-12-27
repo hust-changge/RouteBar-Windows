@@ -4,13 +4,13 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HOME = tempfile.TemporaryDirectory()
 os.environ.update(QT_QPA_PLATFORM="offscreen", ROUTEBAR_HOME=HOME.name)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtWidgets import QApplication, QWidget
-from routebar_win import chain_ui, fixed_exits, ui
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QVBoxLayout, QWidget
+from routebar_win import chain_ui, fixed_exits, lane_ui, ui
 
 
 def feeds():
@@ -87,6 +87,9 @@ class Wizard(unittest.TestCase):
         self.measure.side_effect = measure
         d = self.wizard()
         d.ok.click()
+        self.assertIn("链路延迟", d.note.text())
+        self.assertIn("链路延迟", d.picker.items.itemDelegate().test_hint)
+        self.assertIn("链路延迟", d.picker.items.accessibleDescription())
         d.picker.search.setText("东京")
         self.confirm.return_value = False
         d.picker.test_all.click()
@@ -94,6 +97,8 @@ class Wizard(unittest.TestCase):
         self.confirm.return_value = True
         d.picker.test_all.click()
         self.assertEqual(len(d.metrics.results), 8)
+        self.assertEqual(d.picker.test_all.text(), "测试全部链路")
+        self.assertIn("链路延迟", d.picker.test_all.toolTip())
         self.assertFalse(d.picker.currentData())
         self.assertEqual(d.metrics.best(), (93, "demo.7"))
         self.assertTrue(d.suggest.isVisible())
@@ -105,6 +110,25 @@ class Wizard(unittest.TestCase):
         d.ok.click()
         self.assertEqual(d.metrics.results, {})
         self.assertIsNone(d.picker.currentData())
+
+    def test_saved_route_shows_chain_delay_and_retests_only_selected_route(self):
+        w = self.window
+        w.busy = False
+        w.head = Mock()
+        w.run = Mock()
+        w.timings = {18080: "62 ms"}
+        w.data["routes"] = [dict(port=p, online=True, checked=0, name="Home", ip="192.0.*.*",
+                                 chain="Tokyo → Home") for p in (18080, 18082)]
+        lane_ui.LanesPage.lanes_page(w, QVBoxLayout(w))
+        self.assertTrue(any("链路延迟 62 ms" in label.text() for label in w.findChildren(QLabel)))
+        buttons = [b for b in w.findChildren(QPushButton) if b.text() == "测链路延迟"]
+        self.assertEqual(len(buttons), 2)
+        self.assertIn("中位数", buttons[0].toolTip())
+        buttons[0].click()
+        self.assertEqual(w.run.call_args.args[1], "latency")
+        self.assertEqual(w.run.call_args.kwargs["port"], 18080)
+        w.run.call_args.kwargs["then"]("38 ms")
+        self.assertEqual(w.timings, {18080: "38 ms"})
 
     def test_explicit_ip_and_standalone_never_replace_pin(self):
         d = self.wizard(relay=False)

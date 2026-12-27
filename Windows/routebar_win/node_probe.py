@@ -1,6 +1,7 @@
 """On-demand node latency using a disposable, listener-free Mihomo core."""
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from dataclasses import dataclass
 import json
 import re
 import secrets
@@ -11,12 +12,19 @@ from urllib.parse import urlencode
 from . import compat, win32
 
 subscriptions = compat.subscriptions
-_CONCURRENCY = 4
+_CONCURRENCY = 3
+_START_INTERVAL = 0.05
 _BATCH = 256
-_TIMEOUT_MS = 5000
-# Mihomo uses HEAD. The GET-only IP trace used for route verification
-# returns 404 for HEAD, even through working nodes.
-DELAY_URL = "https://www.cloudflare.com/robots.txt"
+_TIMEOUT_MS = 10000
+# Match Clash Verge's default node probe. A 204 is just a timing sample,
+# never evidence of a trusted exit. Routes keep their own HTTPS IP check.
+DELAY_URL = "http://cp.cloudflare.com/generate_204"
+
+
+@dataclass(frozen=True)
+class UnexpectedResponse:
+    """The HTTP exchange was timed, but it did not return the requested 204."""
+    ms: int
 
 
 def _batches(node_ids, on_result, cancelled):
@@ -62,16 +70,19 @@ def _batches(node_ids, on_result, cancelled):
 
 
 def _delay(pipe, name):
-    query = urlencode(dict(url=DELAY_URL, timeout=_TIMEOUT_MS, expected=200))
+    query = urlencode(dict(url=DELAY_URL, timeout=_TIMEOUT_MS, expected=204))
     try:
         raw = pipe.request("GET", f"/proxies/{name}/delay?{query}", timeout=_TIMEOUT_MS / 1000 + 2)
         delay = json.loads(raw)["delay"]
-        if type(delay) is int and 0 < delay <= _TIMEOUT_MS:
+        if type(delay) is int and 0 < delay < _TIMEOUT_MS:
             # The delay endpoint can return a positive number even for a 503.
-            # The per-URL status is where Mihomo enforces expected=200.
+            # Keep anomalous timings separate from successful samples.
             status = json.loads(pipe.request("GET", f"/proxies/{name}"))
-            if status["extra"][DELAY_URL]["alive"] is True:
+            alive = status["extra"][DELAY_URL]["alive"]
+            if alive is True:
                 return delay
+            if alive is False:
+                return UnexpectedResponse(delay)
     except (OSError, ValueError, KeyError, TypeError):
         pass
     return None
@@ -82,6 +93,7 @@ def _run(batch, on_result, cancelled):
         "allow-lan": False, "external-controller": "", "mode": "rule",
         "log-level": "silent", "find-process-mode": "off", "ipv6": True,
         "dns": {"enable": False}, "tun": {"enable": False},
+        "unified-delay": True,
         "profile": {"store-selected": False},
         "proxies": list(batch.values()), "rules": ["MATCH,REJECT"],
     }
@@ -115,6 +127,10 @@ def _run(batch, on_result, cancelled):
                 while len(pending) < _CONCURRENCY and not cancelled.is_set():
                     entry = next(remaining, None)
                     if entry is None:
+                        break
+                    # Space out overlapping handshakes on shared relays. The
+                    # wait is cancellable and outside the core's timed request.
+                    if pending and cancelled.wait(_START_INTERVAL):
                         break
                     key, proxy = entry
                     pending[pool.submit(_delay, pipe, proxy["name"])] = key
@@ -154,6 +170,6 @@ def _test_batch(batch, on_result, cancelled):
 
 
 def measure(node_ids, on_result, cancelled):
-    """Block in a background thread. Report (id, ms or None) there until cancelled."""
+    """Report each ID with milliseconds, UnexpectedResponse or None until cancelled."""
     for batch in _batches(node_ids, on_result, cancelled):
         _test_batch(batch, on_result, cancelled)

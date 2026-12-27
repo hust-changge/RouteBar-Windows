@@ -80,6 +80,8 @@ def set_row(item, name, detail, status="", tone="dim", *, extra="", metrics=None
 
 class _RowDelegate(QStyledItemDelegate):
     """Paint only visible test buttons. Consume their clicks before list selection."""
+    test_hint = "测试节点统一延迟"
+
     def __init__(self, items, metrics):
         super().__init__(items)
         self.items = items
@@ -152,8 +154,13 @@ class _RowDelegate(QStyledItemDelegate):
     def helpEvent(self, event, view, option, index):
         info = index.data(NODE_ROLE)
         if info and info[1] and self.button_rect(option.rect).contains(event.pos()):
-            QToolTip.showText(event.globalPos(), "通过此节点测试 HTTPS 延迟  ·  Ctrl+T", view)
+            QToolTip.showText(event.globalPos(), self.test_hint + "  ·  Ctrl+T", view)
             return True
+        if self.grid and info and info[1] and event.pos().y() >= self.button_rect(option.rect).top():
+            warning = self.metrics.warning(info[1])
+            if warning:
+                QToolTip.showText(event.globalPos(), warning, view)
+                return True
         return super().helpEvent(event, view, option, index)
 
     def paint(self, painter, option, index):

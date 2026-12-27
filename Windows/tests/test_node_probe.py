@@ -51,20 +51,25 @@ class Latency(unittest.TestCase):
         self.assertIs(nodes[KEYS[1]]["skip-cert-verify"], True)
         self.assertCountEqual(results, [(k, None) for k in invalid])
 
-    def test_https_expected_response_and_invalid_delay(self):
+    def test_unified_delay_target_and_invalid_delay(self):
         pipe = Mock()
         target = node_probe.DELAY_URL
         self.assertNotEqual(target, compat.lanes.PROBE)
-        self.assertEqual(target, "https://www.cloudflare.com/robots.txt")
+        self.assertEqual(target, "http://cp.cloudflare.com/generate_204")
         alive = json.dumps({"extra": {target: {"alive": True}}})
         pipe.request.side_effect = [b'{"delay": 40}', alive]
         self.assertEqual(node_probe._delay(pipe, "Probe0"), 40)
         method, path = pipe.request.call_args_list[0].args
         self.assertEqual(method, "GET")
-        self.assertTrue(path.startswith("/proxies/Probe0/delay?url=https"))
-        self.assertIn("www.cloudflare.com%2Frobots.txt", path)
-        self.assertIn("expected=200", path)
-        for reply in (b'{"delay": 0}', b'{"delay": true}', b'{"delay": 6000}', b'{}',
+        self.assertEqual(path, "/proxies/Probe0/delay?url=http%3A%2F%2Fcp.cloudflare.com"
+                              "%2Fgenerate_204&timeout=10000&expected=204")
+        for ms in (1, 6000, 9999):
+            pipe.request.side_effect = [json.dumps({"delay": ms}), alive]
+            self.assertEqual(node_probe._delay(pipe, "Probe0"), ms)
+        for status in ({}, {"alive": True}, {"extra": {target: {"alive": 0}}}):
+            pipe.request.side_effect = [b'{"delay": 5}', json.dumps(status)]
+            self.assertIsNone(node_probe._delay(pipe, "Probe0"))
+        for reply in (b'{"delay": 0}', b'{"delay": true}', b'{"delay": 10000}', b'{}',
                       b'not json', OSError(), TimeoutError()):
             pipe.request.side_effect = [reply]
             self.assertIsNone(node_probe._delay(pipe, "Probe0"))
@@ -97,8 +102,37 @@ class Latency(unittest.TestCase):
         receive.assert_called_once_with(KEYS[0], 30)
         child.kill.assert_called_once()
 
+    def test_cancel_during_stagger_does_not_start_more_probes(self):
+        pipe, child, receive = Mock(), Mock(), Mock()
+        child.poll.return_value = None
+        stop = threading.Event()
+        started = threading.Event()
+
+        def delay(*args):
+            started.set()
+            return 15
+
+        def cancel_on_stagger(seconds):
+            self.assertEqual(seconds, node_probe._START_INTERVAL)
+            self.assertTrue(started.wait(1))
+            stop.set()
+            return True
+
+        batch = {key: {"name": f"Probe{i}"} for i, key in enumerate(KEYS)}
+        with patch.object(win32, "Pipe", return_value=pipe), \
+                patch.object(compat.relay, "start", return_value=child) as start, \
+                patch.object(node_probe, "_delay", side_effect=delay) as probe, \
+                patch.object(stop, "wait", side_effect=cancel_on_stagger):
+            node_probe._run(batch, receive, stop)
+        self.assertIs(start.call_args.args[2]["unified-delay"], True)
+        probe.assert_called_once_with(pipe, "Probe0")
+        receive.assert_not_called()
+        child.kill.assert_called_once()
+
 
 class _Proxy(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, *args):
         pass
 
@@ -111,6 +145,8 @@ class _Proxy(BaseHTTPRequestHandler):
 
     def do_CONNECT(self):
         self.server.connects.append(self.path)
+        # Only keep the tunnel open after a successful handshake.
+        self.close_connection = True
         if self.server.cancel:
             self.server.cancel.set()
             self.server.release.wait(8)
@@ -139,7 +175,7 @@ class LocalMihomo(unittest.TestCase):
         temp = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.object(subscriptions, "ROOT", Path(temp) / "feeds"))
         proxy = self.proxy = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), _Proxy))
-        proxy.status, proxy.connects, proxy.heads = 200, [], []
+        proxy.status, proxy.connects, proxy.heads = 204, [], []
         proxy.tunnel_tls = None
         proxy.cancel, proxy.release = None, threading.Event()
         threading.Thread(target=proxy.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
@@ -174,17 +210,23 @@ class LocalMihomo(unittest.TestCase):
         self.assertEqual(len(children), 1)
         self.assertIsNotNone(children[0].poll())
         self.assertEqual(self.proxy.connects, ["127.0.0.1:1"] * len(keys))
-        self.assertEqual(self.proxy.heads, ["/check"] * len(keys))
+        # Unified delay issues two requests on the same connection.
+        self.assertEqual(self.proxy.heads, ["/check"] * (2 * len(keys)))
         self.assertCountEqual(results, keys)
-        self.assertTrue(all(0 < ms <= 5000 for ms in results.values()))
+        self.assertTrue(all(0 < ms < 10000 for ms in results.values()))
 
-    def test_server_error_is_not_a_success(self):
-        self.proxy.status = 503
+    def test_unexpected_status_is_timed_but_not_a_success(self):
         keys = self.feed()
-        receive = Mock()
-        node_probe.measure(keys, receive, threading.Event())
-        receive.assert_called_once_with(keys[0], None)
-        self.assertEqual(self.proxy.heads, ["/check"])
+        for status in (200, 302, 503):
+            with self.subTest(status=status):
+                self.proxy.status = status
+                receive = Mock()
+                node_probe.measure(keys, receive, threading.Event())
+                receive.assert_called_once()
+                key, sample = receive.call_args.args
+                self.assertEqual(key, keys[0])
+                self.assertIsInstance(sample, node_probe.UnexpectedResponse)
+                self.assertGreater(sample.ms, 0)
 
     @unittest.skipUnless(OPENSSL, "OpenSSL required for temporary self-signed test certificates")
     def test_strict_tls_for_both_node_and_https_target(self):

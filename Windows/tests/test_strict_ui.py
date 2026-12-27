@@ -56,7 +56,9 @@ class StrictUI(unittest.TestCase):
     def test_protected_card_can_open_switch_or_release_without_removing_rules(self):
         self.guard.update(state="on", exclusive=True, managed=True)
         self.app["running"] = True
+        self.w.timings = {self.route["port"]: "62 ms"}
         controls = self.cover()
+        self.assertTrue(any("链路延迟 62 ms" in item.text() for item in self.card.findChildren(QLabel)))
         with patch.object(self.w, "switch_app") as change, patch.object(self.w, "release_app") as release:
             controls["更换线路"].click()
             change.assert_called_once_with(self.app)

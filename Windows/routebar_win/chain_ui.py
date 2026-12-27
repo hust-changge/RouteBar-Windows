@@ -159,12 +159,14 @@ class ChainDialog(Dialog):
         choices = [(source, n) for source, n in _choices(self.feeds) if n.get("insecure") is False]
         self.metrics = _ChainMetrics(self, self.feeds)
         self.picker = _ChainPicker(self.metrics, choices, rows=2)
+        self.picker.items.setAccessibleDescription("选择一个中转，按 Ctrl+T 测试链路延迟。")
+        self.picker.items.itemDelegate().test_hint = "经此中转和固定出口测试链路延迟"
         self.picker.empty.setText("没有可用的中转。请导入启用证书校验的节点。" if not choices else
                                   "没有匹配的中转节点，请更换关键词或订阅。")
         self.box.insertWidget(3, self.picker)
         self.picker.selectionChanged.connect(self.update_preview)
         self.metrics.changed.connect(self.update_preview)
-        self.note.setText("延迟包含中转和固定出口。中转服务商可能看到代理凭据，请只选择和测试信任的节点。")
+        self.note.setText("链路延迟包含中转和固定出口。中转服务商可能看到代理凭据，请只选择和测试信任的节点。")
         self._notice()
         self.update_preview()
         self._size(938, 536 if len(choices) > 4 else 420)
@@ -185,7 +187,8 @@ class ChainDialog(Dialog):
         best = self.metrics.best()
         self.suggest.setVisible(bool(best and not active and best[1] != key))
         if not active:
-            self.picker.test_all.setToolTip("通过每个中转和当前固定出口核验公网 IP 并测延迟，包括筛选外节点。")
+            self.picker.test_all.setText("测试全部链路")
+            self.picker.test_all.setToolTip("通过每个中转和当前固定出口核验公网 IP 并测量链路延迟，包括筛选外节点。")
         if best:
             ms, node = best
             self.suggest.setText(f"选用推荐 #{self.picker.findData(node) + 1}  ·  {ms} ms")
@@ -277,7 +280,7 @@ class ChainDialog(Dialog):
             address, delay = result
             delay_ms = delay
             if _confirm(self, "确认固定出口",
-                        f"本次检测到的公网 IP 为 {address}，完整线路延迟 {delay} ms。\n\n"
+                        f"本次检测到的公网 IP 为 {address}，链路延迟 {delay} ms。\n\n"
                         "请与服务商提供的出口核对。确认后将锁定此 IP，出口不符时线路会阻断。",
                         "确认并锁定"):
                 spec["ip"] = address

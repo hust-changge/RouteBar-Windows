@@ -55,6 +55,7 @@ class NodeViews(unittest.TestCase):
 
     def test_row_test_does_not_select_or_activate(self):
         v = self.view
+        self.assertIn("统一延迟", v.items.itemDelegate().test_hint)
         v.items.setCurrentRow(0)
         v.search.setText("日本 东京 JP")
         self.assertEqual(v.visible_count, 2)
@@ -72,8 +73,21 @@ class NodeViews(unittest.TestCase):
         v.items.setCurrentRow(2)
         self.assertFalse(v.create.isEnabled())
 
+    def test_non_204_sample_is_marked_until_retested(self):
+        key = ("a.n", 10)
+        result = node_metrics.node_probe.UnexpectedResponse(145)
+        self.probe.side_effect = lambda keys, receive, stop: receive(keys[0], result)
+        self.metrics.start([key])
+        self.assertEqual(self.metrics.reading(key), ("! 145 ms", "bad"))
+        self.assertIn("204", self.metrics.warning(key))
+        self.probe.side_effect = lambda keys, receive, stop: receive(keys[0], 70)
+        self.metrics.start([key])
+        self.assertEqual(self.metrics.reading(key), ("70 ms", "good"))
+        self.assertFalse(self.metrics.warning(key))
+
     def test_every_node_despite_filter_and_freshness(self):
         v = self.view
+        self.assertIn("统一延迟", v.test_all.toolTip())
         v.search.setText("Private")
         self.assertEqual(v.visible_count, 1)
         v.test_all.click()

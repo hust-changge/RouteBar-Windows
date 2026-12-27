@@ -176,7 +176,7 @@ class Overview:
                 title += "   ·   " + chain
             timing = getattr(self, "timings", {}).get(route["port"])
             if timing and route["online"]:
-                status += "  ·  延迟 " + str(timing)
+                status += "  ·  链路延迟 " + str(timing)
             route_info = column(ElidedLabel(title, "name", chain), label(status, "meta"))
             rows.append(row(Symbol("route-line", 18), route_info, control))
         else:

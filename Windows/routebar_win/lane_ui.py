@@ -390,11 +390,15 @@ class LanesPage:
             state = label("可用" if lane["online"] else "已阻断", "good" if lane["online"] else "bad", False)
             checked = ago(lane["checked"])
             if lane["port"] in self.timings:
-                checked += f" · 延迟 {self.timings[lane['port']]}"
+                checked += f" · 链路延迟 {self.timings[lane['port']]}"
             relay = f" · 当前中转 {lane['activeRelay'] + 1}/{lane['relayCount']}" if lane.get("relayCount", 0) > 1 else ""
             address = f"127.0.0.1:{lane['port']}"
             remove = button("删除", lambda l=lane: self.remove_lane(l), False, not self.busy)
             remove.setObjectName("destructive")
+            test = button("测链路延迟", lambda p=lane["port"]: self.run(
+                "正在测量链路延迟…", "latency", port=p, then=lambda value: self.timings.update({p: value})),
+                enabled=not self.busy and lane["online"])
+            test.setToolTip("通过整条线路核验出口 IP，取 3 次测量的中位数。")
             heading = row(Symbol("route-line"), ElidedLabel(lane["name"], "appName"),
                           label(checked, "meta", False), state)
             heading.setStretch(1, 1)
@@ -406,8 +410,7 @@ class LanesPage:
                 row(column(label("本机 HTTP 代理", "meta"), label(address, "name")),
                     column(label("出口 IP", "meta"), label(lane["ip"], "name"))),
                 row(button("立即核验", lambda p=lane["port"]: self.run("正在核验出口…", "verify", port=p), False, not self.busy),
-                    button("测延迟", lambda p=lane["port"]: self.run("正在测量 3 次…", "latency", port=p,
-                           then=lambda v, p=p: self.timings.update({p: v})), False, not self.busy and lane["online"]),
+                    test,
                     button("复制代理地址", lambda a=address: (QApplication.clipboard().setText("http://" + a),
                                                        self.notice("已复制 http://" + a))),
                     None, remove)))
