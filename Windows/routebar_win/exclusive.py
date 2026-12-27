@@ -70,6 +70,15 @@ def read(row):
     require(isinstance(record, dict))
     if record.get("version") == 2:
         return None
+    # An interrupted switch may leave a sealed two-phase marker. The binding
+    # file is the commit point. Neither port is usable with the other's pin.
+    if "switching" in record:
+        pending = record.pop("switching")
+        require(isinstance(pending, dict) and pending.keys() == {"port", "pin"}
+                and type(pending["port"]) is int and pending["port"] in lanes.PORTS
+                and pending["port"] != record["port"])
+        if row["port"] == pending["port"]:
+            record.update(pending)
     return _check_binding(row, record)
 
 

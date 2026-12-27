@@ -61,7 +61,7 @@ class NodeMetrics(QObject):
             def receive(node_id, ms):
                 if not token.is_set():
                     self._sample.emit(token, node_id, ms)
-            node_probe.measure(list(batch), receive, token)
+            self.measure(list(batch), receive, token)
 
         def finish(_value, _error):
             if self.cancelled is not token:
@@ -76,6 +76,9 @@ class NodeMetrics(QObject):
             self.changed.emit()
 
         self.parent().background(work, finish)
+
+    def measure(self, keys, receive, token):
+        node_probe.measure(keys, receive, token)
 
     @Slot(object, str, object)
     def _record(self, token, node_id, ms):

@@ -19,8 +19,8 @@ from .symbols import Symbol, nav_icon
 from .app_health import tray_summary
 
 PAGES = ("我的应用", "我的代理", "设置")
-SECTIONS = (("我的应用",), ("出口线路", "节点与订阅"), ("保护状态", "全局代理", "应用分流"))
-TITLES = {"应用分流": "高级分流", "保护状态": "常规与诊断"}
+SECTIONS = (("我的应用",), ("出口线路", "节点与订阅", "固定 IP"), ("保护状态", "全局代理", "应用分流"))
+TITLES = {"出口线路": "已保存线路", "应用分流": "高级分流", "保护状态": "常规与诊断"}
 
 
 class _Signals(QObject):
@@ -286,6 +286,7 @@ class Window(QWidget, Overview, AppsPage, LanesPage, FeedsPage):
                 tabs.append(control)
             layout.addLayout(row(segmented_control(*tabs), None))
         pages = {"我的应用": self.overview_page, "节点与订阅": self.feeds_page, "出口线路": self.lanes_page,
+                 "固定 IP": self.fixed_page,
                  "应用分流": self.apps_page, "全局代理": self.global_page, "保护状态": self.health_page}
         pages[section](layout)
         self._catalog_view = (self.data["feeds"], self.busy) if section == "节点与订阅" else None
@@ -303,6 +304,24 @@ class Window(QWidget, Overview, AppsPage, LanesPage, FeedsPage):
             fade.finished.connect(lambda: page.setGraphicsEffect(None))
             fade.start()
         QTimer.singleShot(0, page, lambda: self.area.verticalScrollBar().setValue(position))
+
+    def fixed_page(self, layout):
+        from . import fixed_ui
+        fixed_ui.show_library(self, layout)
+
+    def new_chain(self, *, relay=True, exit_id=None, app_name=None):
+        from . import chain_ui
+        if self.busy or not self.data:
+            self.notice("当前操作尚未完成，请稍后再试。", True)
+            return None
+        route = chain_ui.create_chain(self, relay=relay, exit_id=exit_id, app_name=app_name)
+        if route:
+            port = route["port"]
+            self.timings.pop(port, None)
+            if route.get("delay_ms"):
+                self.timings[port] = f"{route['delay_ms']} ms"
+            self.notice(f"已核验并保存线路「{route['name']}」。")
+        return route
 
     def head(self, layout, title, note, *actions):
         heading = QVBoxLayout()

@@ -11,7 +11,7 @@ from shiboken6 import isValid
 from . import guard_ui, node_metrics, node_picker, quickbind, service
 from .feed_ui import SubscriptionDialog
 from .lane_ui import LaneDialog
-from .widgets import ChoiceBox, Dialog, button, label, row
+from .widgets import ChoiceBox, Dialog, button, label, row, segmented_control
 
 
 _SOURCE = Qt.ItemDataRole.UserRole + 2
@@ -76,7 +76,7 @@ class Wizard(Dialog):
         self.pick = button("选择 .exe 文件…", self.pick_file)
         self.add_feed = button("导入节点…", lambda: self.add_source(False))
         self.add_feed.setToolTip("导入订阅、节点链接、二维码或配置文件")
-        self.manual = button("手动设置…", lambda: self.add_source(True))
+        self.manual = button("高级设置…", lambda: self.add_source(True))
         self.manual.setToolTip("选择本机物理网卡、填写固定 IP 代理或设置中转")
         self.strict = QCheckBox("严格保护（推荐）")
         self.strict.toggled.connect(self.show_mode)
@@ -85,6 +85,17 @@ class Wizard(Dialog):
         self.box.insertWidget(5, self.summary)
         self.save = self.buttons.addButton("仅保存", QDialogButtonBox.ButtonRole.ActionRole)
         self.save.clicked.connect(lambda: self.submit(False))
+        # The current tab is also the existing route picker. Only an explicit click
+        # on either fixed-exit path opens the secondary dialog.
+        self.catalog_tab = button("机场节点与已有线路", self.search.setFocus)
+        self.catalog_tab.setCheckable(True)
+        self.catalog_tab.setChecked(True)
+        self.fixed_tab = button("固定 IP", lambda: self.add_fixed(False))
+        self.chain_tab = button("机场中转 + 固定 IP", lambda: self.add_fixed(True))
+        self.fixed_tab.setToolTip("直接使用购买的固定 IP 代理")
+        self.chain_tab.setToolTip("先经过机场节点，再通过购买的固定 IP 连接网站")
+        self.modes = segmented_control(self.catalog_tab, self.fixed_tab, self.chain_tab)
+        self.box.insertWidget(2, self.modes)
         self.ok.setDefault(True)
         self.app_page(path)
 
@@ -127,6 +138,7 @@ class Wizard(Dialog):
         self.step.setText(str(number))
         self.title.setText(title)
         self.pick.setVisible(number == 1)
+        self.modes.setVisible(number == 2)
         self.strict.hide()
         for control in (self.manual, self.add_feed, self.back, self.save):
             control.setVisible(number == 2)
@@ -344,21 +356,39 @@ class Wizard(Dialog):
         self.add_feed.setObjectName("primary" if empty else "")
         self.add_feed.style().polish(self.add_feed)
         if has_nodes:
-            self._size_page(920, 620)
+            self._size_page(940, 704)
         else:
-            self._size_page(640, 250 if empty else 560)
+            self._size_page(672, 308 if empty else 580)
         if not self.record["forced"]:
             self.save.setDefault(True)
         if empty:
-            self.note.setText(f"还没有可用代理，请为「{self.record['name']}」添加一个。")
+            self.note.setText(f"为「{self.record['name']}」选择连接方式。")
             self.add_feed.setFocus()
             self.add_feed.setDefault(True)
-            self.summary.setText("导入订阅、二维码或配置文件后，就能选择节点。\n"
-                                 "使用本机物理网卡或固定 IP 代理时，选择「手动设置」。")
+            self.summary.setText("已有机场订阅？点「导入节点」。购买了代理 IP？在上方选择固定 IP 或机场中转。")
         if new is not None and not preferred:
             self.feedback("已保存，但暂无可选出口。请检查线路状态和节点的证书验证设置。")
         elif empty and (data["routes"] or data["feeds"]):
             self.feedback("没有可用出口。离线线路和跳过证书验证的节点不会列出。")
+
+    def add_fixed(self, relay):
+        if self.busy or not self.record:
+            return
+        route = self.window_.new_chain(relay=relay, app_name=self.record["name"])
+        if not route:
+            return
+
+        def ready(data):
+            self.exit_page(data, {route["port"]})
+            choice = self.current()
+            # A new lane may have disappeared or its port may already have been
+            # reused. Never fall back to an older selection after a refresh.
+            if not choice or any(choice.get(k) != route[k] for k in ("port", "name", "ip", "chain") if k in route):
+                self.feedback("新线路已发生变化或离线。请检查线路后重新选择，尚未绑定应用。")
+                return
+            self.submit(fingerprint=route.get("fingerprint"))
+
+        self.work("正在核对新线路…", quickbind.choices, ready)
 
     def add_source(self, manual):
         records = self.data["routes" if manual else "feeds"]
@@ -374,7 +404,7 @@ class Wizard(Dialog):
                 self.exit_page(data, added)
             self.work("正在更新可选代理…", quickbind.choices, reload)
 
-    def submit(self, launch=True):
+    def submit(self, launch=True, *, fingerprint=None):
         choice = self.current()
         if self.busy or not choice:
             return
@@ -395,4 +425,5 @@ class Wizard(Dialog):
                 guard_ui.manage(self.window_, pending, launch=True)
         target, record = self.target, self.record
         self.work("正在核验出口，成功后才会绑定应用…",
-                  lambda: quickbind.bind(target, record, choice, launch, strict=strict), finish)
+                  lambda: quickbind.bind(target, record, choice, launch, strict=strict,
+                                         fingerprint=fingerprint), finish)

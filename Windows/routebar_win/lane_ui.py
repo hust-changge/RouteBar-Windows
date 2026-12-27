@@ -373,12 +373,14 @@ class LaneDialog(Dialog):
 
 class LanesPage:
     def lanes_page(self, layout):
-        add = button("新增线路…", lambda: LaneDialog(self).exec(), True, not self.busy)
-        self.head(layout, "出口线路", "每条线路约 15 秒核验一次出口 IP，不匹配时立即拒绝连接。",
-                  *([add] if self.data["routes"] else []))
+        add = button("＋ 链式代理", lambda: self.new_chain(), True, not self.busy)
+        manual = button("高级设置…", lambda: LaneDialog(self).exec(), enabled=not self.busy)
+        manual.setToolTip("手动创建出口线路、备用中转或本机物理网卡线路")
+        self.head(layout, "已保存线路", "可供多个应用共用。出口 IP 核验失败时，线路会暂停连接。",
+                  *([add] if self.data["routes"] else []), manual)
         if not self.data["routes"]:
             layout.addWidget(empty_state("git-branch-line", "创建第一条线路",
-                                         "选择订阅节点、本机物理网卡，或手动填写固定 IP 代理。", add))
+                                         "通过机场中转到固定 IP，或在「节点与订阅」里选择单个节点。", add))
         for lane in self.data["routes"]:
             note = ""
             if lane.get("physicalExit") and not lane["online"]:
