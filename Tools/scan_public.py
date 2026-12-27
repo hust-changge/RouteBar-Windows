@@ -32,6 +32,7 @@ DEMO_IMAGES = {
 }
 # Pin the reviewed desktop art, UI and country icons and their original license notices.
 WINDOWS_ASSETS = {
+    "Windows/Setup.manifest": "2a6463620b42b6e1f1907e5a667cd821d04cb21ce2203578456d6f6362730b26",
     "Windows/LICENSE-LGPL-3.0.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
     "Windows/routebar_win/glass-light.jpg": "ca460385a8e333536539752098b92a439bd155c1561bbfab84f7eeda044f5a69",
     "Windows/routebar_win/glass-dark.jpg": "54dce19c216e9162c7d2dff9862b553e71601cc396752610506645b70e3271f1",
@@ -56,6 +57,7 @@ WINDOWS_ASSETS = {
     "Windows/routebar_win/icons/shield-check-line.svg": "d357acefbd5eb7e7b3f0af35e2b468caee6d6d6dbaaeb03d0a9cb59035ee9e8f",
 }
 WINDOWS_FILES = {
+    "Windows/Setup.cs", "Windows/setup_exe.py",
     "Windows/installer.py", "Windows/package_files.py",
     "Windows/README.md", "Windows/windows-app-guard.md", "Windows/THIRD_PARTY_WINDOWS.md", "Windows/requirements.txt",
     "Windows/build.ps1", "Windows/RouteBar.spec", "Windows/fetch_engine.py", "Windows/run.py",
@@ -131,7 +133,7 @@ def allowed(path):
 
 def inspect(path, data):
     if path.as_posix() in WINDOWS_ASSETS:
-        raw = data.replace(b"\r\n", b"\n") if path.suffix in {".txt", ".svg"} else data
+        raw = data.replace(b"\r\n", b"\n") if path.suffix in {".txt", ".svg", ".manifest"} else data
         if hashlib.sha256(raw).hexdigest() != WINDOWS_ASSETS[path.as_posix()]:
             return "unreviewed Windows asset"
         return None

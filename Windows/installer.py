@@ -1,4 +1,4 @@
-"""Build an offline Windows x64 MSI and portable ZIP. Use CPython 3.12 x64.
+"""Build Windows x64 Setup.exe, MSI and portable ZIP. Use CPython 3.12 x64.
 
 Uses only the Windows Installer and Cabinet APIs shipped with Windows and
 Python's standard msilib bindings. Build the application separately first.
@@ -231,4 +231,6 @@ def build():
 
 
 if __name__ == "__main__":
+    import runpy
     build()
+    runpy.run_path(str(ROOT / "Windows/setup_exe.py"))["build"]()
