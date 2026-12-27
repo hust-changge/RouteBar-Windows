@@ -104,6 +104,58 @@ class QuickStart(unittest.TestCase):
         self.assertFalse(w.strict.isHidden())
         return w
 
+    def test_choose_fixed_exit_and_relay_then_authorize_exact_new_route(self):
+        w = self.strict_wizard()
+        self.assertFalse(w.modes.isHidden())
+        self.window.new_chain = Mock(return_value=None)
+        w.fixed_tab.click()
+        self.window.new_chain.assert_called_once_with(relay=False, app_name=w.record["name"])
+        self.assertFalse(apps.load())
+        self.confirm_basic.assert_not_called()
+        route = dict(self.routes[0], port=18092, name="Relay → Private", chain="TROJAN → SOCKS5")
+        self.routes.append(route)
+        self.window.new_chain.return_value = route
+        w.chain_tab.click()
+        self.window.new_chain.assert_called_with(relay=True, app_name=w.record["name"])
+        self.assertEqual(apps.load()[0]["port"], 18092)
+        self.assertTrue(apps.load()[0]["strict"])
+        self.verify.assert_called_once_with(18092)
+        self.consent.assert_called_once()
+        self.launch.assert_not_called()
+
+    def test_missing_or_changed_new_exit_never_binds_an_older_route(self):
+        w = self.strict_wizard()
+        self.window.new_chain = Mock(return_value=dict(port=18094, name="New"))
+        w.chain_tab.click()
+        self.assertIn("尚未绑定", w.message.text())
+        self.routes.append(dict(self.routes[0], name="Other", port=18094))
+        w.chain_tab.click()
+        self.assertIn("尚未绑定", w.message.text())
+        self.verify.assert_not_called()
+        self.assertFalse(apps.load())
+        self.launch.assert_not_called()
+        w.back.click()
+        self.assertTrue(w.modes.isHidden())
+
+    def test_automatic_binding_rejects_port_reuse_even_with_same_masked_ip(self):
+        w = self.strict_wizard()
+        self.window.new_chain = Mock(return_value=dict(self.routes[0], fingerprint="previous"))
+        with patch("routebar_win.exclusive.lane_id", return_value="different"):
+            w.chain_tab.click()
+        self.assertIn("已被替换", w.message.text())
+        self.assertFalse(apps.load())
+        self.consent.assert_not_called()
+        self.launch.assert_not_called()
+
+    def test_fixed_exit_still_requires_plain_proxy_consent(self):
+        w = quickstart.Wizard(self.window, self.exe)
+        self.window.new_chain = Mock(return_value=dict(self.routes[0]))
+        self.confirm_basic.return_value = False
+        w.fixed_tab.click()
+        self.confirm_basic.assert_called_once()
+        self.assertFalse(apps.load())
+        self.launch.assert_not_called()
+
     def test_plain_proxy_requires_explicit_consent_even_when_unsupported(self):
         self.confirm_basic.return_value = False
         w = quickstart.Wizard(self.window, self.exe)

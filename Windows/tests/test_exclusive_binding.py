@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from routebar_win import apps, chrome_policy, compat, exclusive, guard, guard_firewall, instance_guard, wfp, win32
+from routebar_win import app_switch, service
 from routebar_win.compat import lanes
 from test_wfp import MemoryEngine
 
@@ -157,6 +158,201 @@ class ExclusiveBinding(unittest.TestCase):
     def enable_chrome(self):
         return guard.change(self.row, True, self.helpers, reviewed=self.helpers,
                             exclusive_mode=True, chrome_consent=True)
+
+    def setup_switch(self):
+        """Use real sealed lanes, fake only the exit verifier and global network settings."""
+        self.alt = self.folder.with_name("17902")
+        self.alt.mkdir()
+        self.alt_meta, cfg = lanes._configuration(dict(self.spec, name="new"), 17902)
+        lanes._store(self.alt / "lane.json", self.alt_meta)
+        lanes._store(self.alt / "config.yaml", cfg)
+        self.route = dict(name="new", port=17902)
+        self.verified = self.enterContext(patch.object(service, "_verified"))
+        self.global_record = self.enterContext(patch.object(service.globalgate, "record", return_value=None))
+        self.enterContext(patch.object(service.agent, "ensure"))
+        self.as_chrome()
+        self.enable_chrome()
+        self.prompt.reset_mock()
+        self.before = self.marker.read_bytes()
+        self.rec = exclusive.read(self.row)
+        self.rules = app_switch.review(self.row)
+
+    def test_switch_chrome_keeps_filters_policy_and_ingress_without_uac(self):
+        self.setup_switch()
+        filters = dict(self.engine.db)
+        with patch.object(service, "_change") as launch:
+            app_switch.change(self.row, self.route, self.rules)
+        self.verified.assert_called_once_with(17902)
+        launch.assert_called_once_with("launch", dict(id=self.row["id"], expectedPort=17902,
+                                                       strict=True, verify=True))
+        moved, = apps.load()
+        self.assertEqual(moved, dict(self.row, port=17902))
+        self.assertEqual(guard.require_ready(moved), self.exe)
+        self.assertEqual(exclusive.read(moved), dict(self.rec, port=17902, pin=exclusive.lane_id(17902)))
+        self.assertEqual(self.engine.db, filters)
+        self.prompt.assert_not_called()
+        chrome_policy.verify(self.rec)
+        with self.assertRaises(lanes._Error):
+            exclusive.read(self.row)
+        self.assertEqual(len(lanes.list_lanes()), 2)
+
+    def test_switch_abort_stale_running_or_failed_exit_leaves_guard_unchanged(self):
+        self.setup_switch()
+        def fail(_):
+            raise lanes._Error("线路未通过核验。")
+
+        def concurrent_launch(_):
+            self.processes.return_value = [win32.Process(44, 1, "Helper.exe", self.helpers[0])]
+        with patch.object(service, "_change") as launch:
+            for probe in (fail, concurrent_launch):
+                self.verified.side_effect = probe
+                with self.assertRaises(lanes._Error):
+                    app_switch.change(self.row, self.route, self.rules)
+                self.processes.return_value = []
+                self.assertEqual(self.marker.read_bytes(), self.before)
+                self.assertEqual(apps.load(), [self.row])
+            with self.assertRaises(lanes._Error):
+                app_switch.change(self.row, dict(self.route, name="replaced"), self.rules)
+            launch.assert_not_called()
+        self.prompt.assert_not_called()
+
+    def test_switch_sync_and_launch_failures_restore_old_sealed_binding(self):
+        self.setup_switch()
+        for action in ("_sync_global", "_change"):
+            with self.subTest(action=action), patch.object(service, action, side_effect=[OSError(), None]):
+                with self.assertRaisesRegex(lanes._Error, "已恢复原绑定"):
+                    app_switch.change(self.row, self.route, self.rules)
+                self.assertEqual(self.marker.read_bytes(), self.before)
+                self.assertEqual(apps.load(), [self.row])
+                self.assertEqual(guard.require_ready(self.row), self.exe)
+        self.prompt.assert_not_called()
+
+    def test_switch_lost_launch_response_with_live_process_keeps_new_pin(self):
+        self.setup_switch()
+        def started(*_):
+            self.processes.return_value = [win32.Process(44, 1, "Chrome.exe", str(self.exe))]
+            raise lanes._Error("启动超时")
+        with patch.object(service, "_change", side_effect=started):
+            with self.assertRaisesRegex(lanes._Error, "已切换到新线路"):
+                app_switch.change(self.row, self.route, self.rules)
+        moved, = apps.load()
+        self.assertEqual(moved["port"], 17902)
+        self.assertEqual(guard.require_ready(moved), self.exe)
+        self.prompt.assert_not_called()
+
+    def test_staged_marker_pins_only_selected_port_on_either_side_of_commit(self):
+        self.setup_switch()
+        _, _, pending, _ = app_switch._next_pin(self.row, 17902, self.rules)
+        compat._write(self.marker, pending)
+        self.assertEqual(exclusive.read(self.row), self.rec)
+        with self.assertRaises(lanes._Error):
+            exclusive.read(dict(self.row, port=17904))
+        moved = dict(self.row, port=17902)
+        apps.save([moved])
+        self.assertEqual(guard.require_ready(moved), self.exe)
+        self.assertEqual(exclusive.read(moved)["pin"], exclusive.lane_id(17902))
+        lanes._store(self.alt / "lane.json", dict(self.alt_meta, name="altered"))
+        with self.assertRaises(lanes._Error):
+            guard.require_ready(moved)
+        self.prompt.assert_not_called()
+
+    def test_release_chrome_one_confirmation_removes_rules_policy_and_binding(self):
+        self.setup_switch()
+        self.assertTrue(self.rules.exclusive and self.rules.chrome)
+        with patch.object(lanes, "remove") as remove:
+            app_switch.release(self.row, self.rules)
+            remove.assert_not_called()
+        self.prompt.assert_called_once()
+        self.assertFalse(self.engine.db)
+        self.assertFalse(self.marker.exists())
+        chrome_policy.preflight(self.rec)
+        self.assertEqual(apps.load(), [])
+        with patch.object(os, "startfile") as start:
+            app_switch.reopen(self.row)
+            start.assert_called_once_with(str(self.exe), cwd=str(self.exe.parent))
+
+    def test_release_shared_application_and_global_route_retained_even_when_unchecked(self):
+        self.setup_switch()
+        other = dict(self.row, id="0" * 16, path=str(self.base / "other.exe"), name="other")
+        apps.save([self.row, other])
+        with patch.object(lanes, "remove") as remove:
+            app_switch.release(self.row, self.rules, keep=False)
+            self.assertEqual(apps.load(), [other])
+            remove.assert_not_called()
+            self.global_record.return_value = {"port": other["port"]}
+            with patch.object(service, "_sync_global"):
+                app_switch.release(other, app_switch.review(other), keep=False)
+            remove.assert_not_called()
+
+    def test_release_normal_binding_deletes_unused_lane_only_on_explicit_request(self):
+        self.setup_switch()
+        self.disable()
+        self.prompt.reset_mock()
+        with patch.object(lanes, "remove") as remove:
+            app_switch.release(self.row, app_switch.review(self.row), keep=False)
+            remove.assert_called_once_with(self.row["port"])
+        self.prompt.assert_not_called()
+        self.assertFalse(apps.load())
+
+    def test_release_refuses_changed_consent_tun_or_running_application(self):
+        self.setup_switch()
+        with self.assertRaises(lanes._Error):
+            app_switch.release(self.row, app_switch.Review())
+        with patch.object(guard.force, "status", return_value=dict(locked=True)):
+            with self.assertRaises(lanes._Error):
+                app_switch.release(self.row, self.rules)
+        self.processes.return_value = [win32.Process(44, 1, "Chrome.exe", str(self.exe))]
+        with self.assertRaises(lanes._Error):
+            app_switch.release(self.row, self.rules)
+        self.prompt.assert_not_called()
+        self.assertEqual(self.marker.read_bytes(), self.before)
+        self.assertEqual(apps.load(), [self.row])
+
+    def test_release_preflight_checks_writable_registry_before_uac(self):
+        self.setup_switch()
+        with patch.object(apps, "save", side_effect=PermissionError()):
+            with self.assertRaisesRegex(lanes._Error, "原保护已保留"):
+                app_switch.release(self.row, self.rules)
+        self.prompt.assert_not_called()
+        self.assertEqual(self.marker.read_bytes(), self.before)
+        self.assertEqual(guard.require_ready(self.row), self.exe)
+
+    def test_release_cleanup_retry_requires_removed_rule_and_never_prompts_twice(self):
+        self.setup_switch()
+        with patch.object(apps, "assign", side_effect=OSError()):
+            with self.assertRaises(app_switch.CleanupPending):
+                app_switch.release(self.row, self.rules)
+        self.assertFalse(self.marker.exists())
+        self.assertEqual(apps.load(), [self.row])
+        with self.assertRaises(lanes._Error):
+            app_switch.release(self.row, self.rules)
+        app_switch.release(self.row, app_switch.Review())
+        self.assertEqual(apps.load(), [])
+        self.prompt.assert_called_once()
+
+    def test_switch_stale_target_with_same_name_port_and_ip_rejected(self):
+        self.setup_switch()
+        choice = app_switch.preview(self.route)
+        _, cfg = lanes._configuration(dict(self.spec, name="new"), 17902)
+        lanes._store(self.alt / "config.yaml", cfg)
+        with self.assertRaisesRegex(lanes._Error, "已变化"):
+            app_switch.change(self.row, choice, self.rules)
+        self.verified.assert_not_called()
+        self.assertEqual(self.marker.read_bytes(), self.before)
+        self.prompt.assert_not_called()
+
+    def test_release_chrome_cancel_and_retry(self):
+        self.setup_switch()
+        self.prompt.side_effect = guard_firewall.Cancelled
+        with self.assertRaises(lanes._Error):
+            app_switch.release(self.row, self.rules)
+        self.assertEqual(self.marker.read_bytes(), self.before)
+        self.assertEqual(apps.load(), [self.row])
+        self.assertEqual(guard.require_ready(self.row), self.exe)
+        self.prompt.side_effect = self.elevate
+        app_switch.release(self.row, self.rules)
+        self.assertFalse(apps.load())
+        self.assertFalse(self.marker.exists())
 
     def test_chrome_uses_creation_guard_after_binding_verification(self):
         from routebar_win import supervisor

@@ -50,7 +50,7 @@ def exits(data):
                            index=index, updated=feed["updated"])
 
 
-def bind(target, expected, choice, launch, *, strict=True):
+def bind(target, expected, choice, launch, *, strict=True, fingerprint=None):
     """Commit before asking for UAC. A strict launch resumes in the GUI after consent."""
     with compat.operation():
         service.need(not force.status()["locked"], "请先关闭强制分流，再添加应用。")
@@ -70,6 +70,9 @@ def bind(target, expected, choice, launch, *, strict=True):
             port = lanes.create(dict(name=name, exitNodeID=choice["node"]))
         else:
             port = choice["port"]
+            if fingerprint is not None:
+                from . import exclusive
+                service.need(exclusive.lane_id(port) == fingerprint, "新线路已被替换，请重新选择。")
         try:
             message = service._change("assign", dict(target=target, port=port, strict=strict))
         except Exception:

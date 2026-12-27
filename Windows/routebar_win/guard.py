@@ -331,26 +331,37 @@ def _change(row, enable, helpers, reviewed, bindings):
 
 def change(app, enable, helpers=None, *, reviewed=None, exclusive_mode=False, chrome_consent=False):
     """GUI only. Recheck the exact confirmed binding inside the normal write lock."""
+    _require_manager(enable)
+    with compat.operation():
+        return _change_locked(app, enable, helpers, reviewed=reviewed, exclusive_mode=exclusive_mode,
+                              chrome_consent=chrome_consent)
+
+
+def _require_manager(enable):
     _need(type(enable) is bool and compat.FROZEN and not os.environ.get("ROUTEBAR_HOME")
           and not force.elevated(), "请在正式程序目录下以普通权限运行 RouteBar 后设置防直连。")
-    with compat.operation():
-        _need(not force.status()["locked"], "请先关闭强制分流。")
-        bindings = apps.status()
-        rows = [r for r in bindings if r["id"] == app["id"]]
-        _need(len(rows) == 1 and _marker(rows[0]) and
-              rows[0].get("strict", False) is app.get("strict", False) and
-              all(rows[0].get(k) == app.get(k) for k in ("path", "port", "aumid", "forced")),
-              "应用分配已改变，请刷新。")
-        _need(not rows[0]["running"], "请先完全退出应用，包括托盘和后台进程。")
-        try:
-            row = rows[0]
-            _need(type(exclusive_mode) is bool and _managed(row) != enable, "防直连设置已改变，请刷新。")
-            if (enable and exclusive_mode) or (not enable and exclusive.read(row)):
-                return exclusive.change(row, enable, helpers or [], reviewed or [], bindings,
-                                        chrome_consent=chrome_consent)
-            _need(not enable or not row.get("codexCLI"), "Codex CLI 需要独占线路保护。")
-            return _change(row, enable, helpers, reviewed, bindings)
-        except _ERROR:
-            raise
-        except _FAIL:
-            raise _ERROR("无法确认防直连更改，请刷新后检查。异常规则请先解除，再重新设置。") from None
+
+
+def _change_locked(app, enable, helpers=None, *, reviewed=None, exclusive_mode=False, chrome_consent=False):
+    """Call only with the operation lock. A release also removes the assignment under this lock."""
+    _require_manager(enable)
+    _need(not force.status()["locked"], "请先关闭强制分流。")
+    bindings = apps.status()
+    rows = [r for r in bindings if r["id"] == app["id"]]
+    _need(len(rows) == 1 and _marker(rows[0]) and
+          rows[0].get("strict", False) is app.get("strict", False) and
+          all(rows[0].get(k) == app.get(k) for k in ("path", "port", "aumid", "forced")),
+          "应用分配已改变，请刷新。")
+    _need(not rows[0]["running"], "请先完全退出应用，包括托盘和后台进程。")
+    try:
+        row = rows[0]
+        _need(type(exclusive_mode) is bool and _managed(row) != enable, "防直连设置已改变，请刷新。")
+        if (enable and exclusive_mode) or (not enable and exclusive.read(row)):
+            return exclusive.change(row, enable, helpers or [], reviewed or [], bindings,
+                                    chrome_consent=chrome_consent)
+        _need(not enable or not row.get("codexCLI"), "Codex CLI 需要独占线路保护。")
+        return _change(row, enable, helpers, reviewed, bindings)
+    except _ERROR:
+        raise
+    except _FAIL:
+        raise _ERROR("无法确认防直连更改，请刷新后检查。异常规则请先解除，再重新设置。") from None

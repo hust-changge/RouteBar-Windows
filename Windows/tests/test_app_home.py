@@ -131,6 +131,7 @@ class HomeTests(unittest.TestCase):
         self.app.update(guard=dict(state="issue", message="请检查", managed=True))
         win.render()
         self.assertNotIn("打开", controls())
+        self.assertFalse(controls()["更换线路"].isEnabled())
         self.assertFalse(controls()["更多"].menu().actions()[-1].isEnabled())
         self.assertIn("请检查", [item.text() for item in win.area.widget().findChildren(QLabel)])
         self.data["force"].update(locked=True)

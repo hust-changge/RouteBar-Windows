@@ -27,6 +27,11 @@ class AppsPage:
             self.run("正在核对绑定和系统路由…", "force", mode="on")
 
     def change_route(self, app, lane=None):
+        if app.get("guard", {}).get("managed") or app.get("strict"):
+            from . import switch_ui
+            if lane:
+                return switch_ui.change(self, app, lane)
+            return switch_ui.release(self, app)
         port = lane["port"] if lane else 0
         title = "更改线路" if lane else "解除分流"
         detail = f"改用 {route_text(lane)}" if lane else "解除后，RouteBar 将不再为它指定线路"
@@ -90,15 +95,15 @@ class AppsPage:
             menu = QMenu(choose)
             for route in self.data["routes"]:
                 item = menu.addAction(route_text(route).replace("&", "&&") + ("" if route["online"] else "（未就绪）"))
-                item.setEnabled(route["online"] and route["port"] != app["port"] and not app.get("guard", {}).get("exclusive"))
+                item.setEnabled(route["online"] and route["port"] != app["port"])
                 item.triggered.connect(lambda _=False, a=app, r=route: self.change_route(a, r))
             menu.addSeparator()
             guard_ui.add_mode(menu, self, app, locked)
-            unlink = menu.addAction("解除分流…")
-            unlink.setEnabled(not app.get("guard", {}).get("managed"))
+            unlink = menu.addAction("解除应用代理…")
             unlink.triggered.connect(lambda _=False, a=app: self.change_route(a))
             choose.setMenu(menu)
-            choose.setEnabled(not self.busy and not app["running"] and not locked)
+            choose.setEnabled(not self.busy and not app["running"] and not locked
+                              and app.get("guard", {}).get("state") != "issue")
             layout.addWidget(card(
                 row(column(ElidedLabel(app["name"], "name"), label(kind, "dim")), choose,
                     button("复制启动命令", lambda a=app: guard_ui.copy_command(self, a), True, ready)

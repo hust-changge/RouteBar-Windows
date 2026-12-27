@@ -53,6 +53,25 @@ class StrictUI(unittest.TestCase):
         self.w.apps_page(QVBoxLayout(self.advanced_page))
         return {item.text(): item for item in self.advanced_page.findChildren(QPushButton)}
 
+    def test_protected_card_can_open_switch_or_release_without_removing_rules(self):
+        self.guard.update(state="on", exclusive=True, managed=True)
+        self.app["running"] = True
+        controls = self.cover()
+        with patch.object(self.w, "switch_app") as change, patch.object(self.w, "release_app") as release:
+            controls["更换线路"].click()
+            change.assert_called_once_with(self.app)
+            item = next(a for a in controls["更多"].menu().actions() if a.text() == "解除应用代理…")
+            self.assertTrue(item.isEnabled())
+            item.trigger()
+            release.assert_called_once_with(self.app)
+        self.w.run.assert_not_called()
+        self.edit.assert_not_called()
+        state = app_health.inspect(self.app, self.route, {})
+        locked = self.w._cover(self.app, self.route, state, True)
+        buttons = {b.text(): b for b in locked.findChildren(QPushButton)}
+        self.assertFalse(buttons["更换线路"].isEnabled())
+        self.assertFalse(next(a for a in buttons["更多"].menu().actions() if a.text() == "解除应用代理…").isEnabled())
+
     def test_pending_and_issue_never_offer_an_unprotected_launch(self):
         controls = self.cover()
         self.assertNotIn("打开", controls)

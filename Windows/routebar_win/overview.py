@@ -65,7 +65,28 @@ class Overview:
             self.background(lambda: shortcut.create(app, dest),
                             lambda message, error: self.notice(error or message, bool(error)))
 
+    def switch_app(self, app, route=None):
+        from . import switch_ui
+        switch_ui.change(self, app, route)
+
+    def release_app(self, app):
+        from . import switch_ui
+        switch_ui.release(self, app)
+
+    def edit_chain(self, app, *, keep_exit):
+        """Build a new route first, leaving shared routes and bindings intact."""
+        from . import fixed_exits
+        exit_id = fixed_exits.match_route(app["port"]) if keep_exit else None
+        if keep_exit and not exit_id:
+            if not self.confirm("选择固定出口", "固定 IP 库里找不到当前出口。可在下一步重新选择或粘贴，"
+                                "原线路会继续保留。", "选择出口"):
+                return
+        route = self.new_chain(exit_id=exit_id)
+        if route:
+            self.switch_app(app, route)
+
     def _menu(self, app, locked):
+        needs_review = app.get("guard", {}).get("state") == "issue"
         more = QPushButton("更多")
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         menu = QMenu(more)
@@ -74,19 +95,23 @@ class Overview:
         if not app.get("codexCLI"):
             shortcut = menu.addAction("创建专用快捷方式…")
             shortcut.triggered.connect(lambda: self.make_shortcut(app))
-        pick = menu.addMenu("更改线路" if not app["running"] else "更改线路（请先退出应用）")
-        pick.setEnabled(not app["running"] and not locked and not app.get("guard", {}).get("exclusive"))
-        for route in self.data["routes"]:
-            active = route["port"] == app["port"]
-            suffix = "（当前）" if active else "" if route["online"] else "（未就绪）"
-            item = pick.addAction(route["name"].replace("&", "&&") + suffix)
-            item.setEnabled(not active and route["online"])
-            item.triggered.connect(lambda _=False, r=route: self.change_route(app, r))
+        route = next((r for r in self.data["routes"] if r["port"] == app["port"]), None)
+        if route and not route.get("nodeExit") and not route.get("physicalExit"):
+            menu.addSeparator()
+            relay = menu.addAction("修改中转节点…" if route.get("relayCount") else "添加中转节点…")
+            relay.setEnabled(not locked and not needs_review)
+            relay.triggered.connect(lambda: self.edit_chain(app, keep_exit=True))
+        if route and route.get("relayCount"):
+            change_exit = menu.addAction("更换固定出口…")
+            change_exit.setEnabled(not locked and not needs_review)
+            change_exit.triggered.connect(lambda: self.edit_chain(app, keep_exit=False))
         guard_ui.add_mode(menu, self, app, locked)
         menu.addSeparator()
-        unlink = menu.addAction("解除分流…")
-        unlink.setEnabled(not locked and not app["running"] and not app.get("guard", {}).get("managed"))
-        unlink.triggered.connect(lambda: self.change_route(app))
+        unlink = menu.addAction("解除应用代理…")
+        unlink.setEnabled(not locked and not needs_review)
+        if needs_review:
+            unlink.setText("解除应用代理（请先检查防直连）")
+        unlink.triggered.connect(lambda: self.release_app(app))
         more.setMenu(menu)
         more.setEnabled(not self.busy)
         more.setAccessibleName(app["name"] + " 的更多操作")
@@ -131,7 +156,12 @@ class Overview:
         primary.setMinimumWidth(80)
         if primary.objectName() == "primary":
             primary.setObjectName("appAction")
-        top = row(letter, info, primary, self._menu(app, locked))
+        switch = button("更换线路", lambda: self.switch_app(app),
+                        enabled=ready and not locked and guard.get("state") != "issue")
+        switch.setAccessibleName(app["name"] + " 的更换线路")
+        switch.setToolTip("请先关闭强制分流" if locked else
+                          "请先检查防直连" if guard.get("state") == "issue" else "选择已有线路或新建链式代理")
+        top = row(letter, info, primary, switch, self._menu(app, locked))
         top.setSpacing(12)
         rows = [top, divider()]
         if route:
@@ -140,10 +170,17 @@ class Overview:
                 status += "  ·  " + ago(route["checked"])
             if route.get("activeRelay"):
                 status += f"  ·  备用中转 {route['activeRelay']}"
-            route_info = column(ElidedLabel(route["name"], "name"), label(status, "meta"))
+            chain = route.get("chain", "")
+            title = route["name"]
+            if route.get("relayCount") and "→" not in title:
+                title += "   ·   " + chain
+            timing = getattr(self, "timings", {}).get(route["port"])
+            if timing and route["online"]:
+                status += "  ·  延迟 " + str(timing)
+            route_info = column(ElidedLabel(title, "name", chain), label(status, "meta"))
             rows.append(row(Symbol("route-line", 18), route_info, control))
         else:
-            rows.append(row(label("请更改线路或解除分流。", "dim"), None, control))
+            rows.append(row(label("请更换线路或解除应用代理。", "dim"), None, control))
         details = guard_ui.details(app)
         details.setContentsMargins(26, 0, 0, 0)
         rows.append(details)
@@ -157,7 +194,7 @@ class Overview:
         note = ("全局代理已开启，其他应用也可能使用代理。" if proxy["enabled"] else
                 "系统代理设置待恢复，请前往设置检查。" if proxy["owned"] else
                 "强制分流会改变系统路由，请留意未匹配的连接。" if locked else
-                "全局代理已关闭。未添加的应用沿用原来的网络。")
+                "全局代理已关闭。其他应用沿用原来的网络。")
         can_add = not self.busy and not locked
         apps = list(assessments(self.data))
         if apps:
@@ -174,16 +211,18 @@ class Overview:
         empty = not apps and not self.data["issue"]
         if empty:
             intro = empty_state(
-                "route-line", "为应用选择专属线路", "选好应用后，使用已有线路或导入订阅。",
+                "route-line", "为应用选择专属线路", "支持机场节点、固定 IP，或通过机场中转到固定 IP。",
                 button("＋ 选择应用", self.add_app, True, can_add), "或将 .exe 文件拖到这里")
             intro.layout().setContentsMargins(24, 12, 24, 16)
             intro.layout().addWidget(divider())
             intro.layout().addLayout(_tips())
             layout.addWidget(intro)
-        layout.addWidget(office_card(self.data.get("office")))
+        office = self.data.get("office")
+        if not office or office.get("state") != "not_running" or office.get("adapter_up"):
+            layout.addWidget(office_card(office))
         for app, route, status in sorted(apps, key=lambda item: not item[2].alert):
             layout.addWidget(self._cover(app, route, status, locked))
         if apps:
-            hint = label("请从这里或专用快捷方式启动。线路核验通过后才会打开应用。", "meta", False)
+            hint = label("从这里或专用快捷方式启动。恢复默认网络请选「更多 → 解除应用代理」。", "meta", False)
             hint.setProperty("caption", True)
             layout.addWidget(hint, alignment=Qt.AlignmentFlag.AlignLeft)
