@@ -1,0 +1,24 @@
+# Only the Windows source tree and distribution metadata are versioned.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.idea/
+.vscode/
+build/
+dist/
+*.log
+*.tmp
+*.bak
+*.zip
+*.msi
+*.exe
+*.dll
+*.key
+*.pfx
+*.pem
+*.env
+.env*
+Thumbs.db
+Desktop.ini
