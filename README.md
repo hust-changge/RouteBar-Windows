@@ -1,36 +1,135 @@
 # RouteBar for Windows
 
-将选定应用绑定到指定代理线路。可导入订阅或单个节点，查看节点位置与延迟，并在启动应用前核验出口 IP。
+**给每个应用单独选一条代理线路。** 例如，让 Chrome 走东京，Antigravity 走新加坡，其他应用沿用原来的网络。RouteBar 会在启动前核验出口 IP。启用独占线路后，如果检测到线路中断或出口 IP 不符，RouteBar 会断开受保护的连接，等待原线路重新通过核验。
 
-**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)**　·　[MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/RouteBar-2.5.2-win24-windows-x64.msi)　·　[所有版本](https://github.com/hust-changge/RouteBar-Windows/releases)　·　[使用手册](Windows/README.md)　·　[保护与恢复指南](Windows/windows-app-guard.md)
+**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)**　·　Windows 10 / 11 x64　·　[图文教程](#使用教程)　·　[检查保护](#检查保护状态)　·　[更换线路](#更换线路)　·　[完整手册](Windows/README.md)　·　[DeClaude 非商用许可](LICENSE)
 
-**[DeClaude（No Claude）+ 非商用许可](LICENSE)**　源码公开。商用须事先获得作者明确的书面授权。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-apps-dark.png">
+  <img src="docs/images/windows-apps.png" alt="我的应用中，Chrome 正通过东京 01 联网，Antigravity 已绑定新加坡 01，等待打开。全局代理已关闭。">
+</picture>
 
-## 安装与初次使用
+*截图来自 Windows v2.5.2-win24。应用绑定、订阅、节点、延迟和 IP 均为演示数据。*
 
-1. 下载 `Setup.exe`。只需要这一个文件，无需单独下载 MSI。适用于 Windows 10/11 x64。安装包包含运行库、桌面端、命令行工具和代理内核。
-2. 双击 `Setup.exe`，在中文安装向导中选择「安装」。在开始菜单中打开 **RouteBar for Windows**。安装目录为 `%LOCALAPPDATA%\Programs\RouteBar`，用户数据单独保存在 `%LOCALAPPDATA%\RouteBar`。
-3. 在 **我的应用** 中选择程序，导入自己的代理节点或选择已有线路。核对要保护的程序路径，确认后按 Windows 提示授权，之后从 RouteBar 打开应用。
+## 使用教程
 
-已安装相同版本时，再次打开安装程序会进入卸载确认界面。只想启动应用时请使用开始菜单。
+以下用 Google Chrome 演示。请准备自己的订阅链接或节点，RouteBar 不提供代理服务。只想给个别应用设置代理时，保持全局代理和强制分流关闭即可。
 
-关闭窗口会保留托盘进程。需要退出时，在托盘中选择 **退出并停止线路**。不希望安装时可下载同版便携 ZIP，完整解压后运行 `RouteBar.exe`。
+### 1. 安装并选择应用
 
-**从其他安装路径迁移**　请先退出受保护应用，在原版 RouteBar 解除防直连和独占线路、关闭全局代理与强制分流、关闭登录启动，然后从托盘退出并停止线路。完成安装后在新版重新设置保护。请勿在保留旧规则时删除原程序。卸载时也请先完成同样的解除步骤，再从 Windows 的「已安装的应用」卸载。卸载会保留数据目录。
+1. 下载 [Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)，双击后选择 **安装**。安装包已包含运行库和代理内核，无需另装 Python 或下载 MSI。当前版本未签名，可先[核对文件摘要](#安装包与校验)。
+2. 从开始菜单打开 **RouteBar for Windows**，使用普通权限运行。保存浏览器里的工作，完全退出 Chrome，包括托盘和后台进程。
+3. 在 **我的应用** 点 **＋ 选择应用**，已有应用时点 **＋ 添加应用**。选中 `chrome.exe`，核对路径，点 **下一步**。也可以把本机的 `.exe` 文件直接拖到首页。
 
-## 发行版与校验
+<p align="center">
+  <img src="docs/images/windows-choose.png" width="640" alt="选择应用窗口，已选中 chrome.exe。找不到应用时可点左下角的选择 .exe 文件。">
+</p>
 
-下载 [Release](https://github.com/hust-changge/RouteBar-Windows/releases/latest) 中的 `Setup.exe.sha256` 校验安装程序。MSI 和便携 ZIP 的摘要见 `SHA256SUMS.txt`。在下载目录中执行以下命令，将结果与对应文件的摘要逐位核对。当前版本未做 Authenticode 签名，Windows 可能显示未知发布者。
+### 2. 导入订阅或节点
+
+在 **选择代理** 窗口点 **导入节点…**。已有可用线路或节点时，可以直接跳到下一步。
+
+1. 选 **链接或文本**，粘贴 HTTPS 订阅链接或节点内容。手里有二维码图片或配置文件时，切换到对应的选项卡。
+2. 核对识别结果，给订阅起个名字，例如「日常网络」，点 **确认导入**。程序会优先显示刚导入的节点。
+
+<p align="center">
+  <img src="docs/images/windows-import.png" width="558" alt="导入节点窗口已识别示例 HTTPS 订阅，名称填为日常网络，右下角为确认导入。">
+</p>
+
+### 3. 测延迟，选择出口
+
+在搜索框输入国家、城市、节点名或协议。点击卡片上的 **测延迟**，也可以选中节点后按 `Ctrl+T`。右上角的 **测试全部节点** 会测试列表中所有可测节点，包括被筛选隐藏的节点。
+
+选中所需节点（图中为 **东京 01**），保留 **严格保护（推荐）**，点 **保护并打开…**。直接选节点时，RouteBar 会自动创建线路，锁定首次核验到的出口 IP。选已有线路则会复用该线路。
+
+![选择代理窗口每行显示四个节点。东京 01 已选中，显示 38 ms，右上角可测试全部节点。](docs/images/windows-nodes.png)
+
+旗帜和城市默认根据节点名称识别，可在 **我的代理 → 节点与订阅 → 编辑位置** 中更正。延迟是一次 HTTPS 请求的耗时，实际出口 IP 需要另行核验。
+
+### 4. 确认保护并打开 Chrome
+
+> [!IMPORTANT]
+> Chrome 独占模式会为**当前 Windows 账户的所有 Chrome 个人资料和窗口**设置固定代理。退出 RouteBar 或重启电脑后，策略和保护规则仍会保留。部分扩展的本机助手可能被拦截。
+
+在 **启用防直连** 窗口核对主程序和辅助程序的完整路径。只勾选需要保护的程序，并保留 **独占线路**。确认接受上述影响后，勾选固定代理同意项，点 **设置并请求授权**，按 Windows 提示使用同一账户完成管理员授权。
+
+<p align="center">
+  <img src="docs/images/windows-guard.png" width="744" alt="Chrome 防直连确认窗口，列出独占线路选项、固定代理同意项、主程序与辅助程序路径，以及设置并请求授权按钮。">
+</p>
+
+授权和出口核验通过后，RouteBar 会打开 Chrome。以后从应用卡片点 **打开**，或通过 **更多 → 创建专用快捷方式…** 在桌面创建启动入口。直接使用 Chrome 原图标可能无法联网。
+
+## 检查保护状态
+
+在 Chrome 中打开一个网页，再回到 **我的应用** 点 **检查状态** 或 **更多 → 检查保护状态**，查看线路出口、当前连接、防直连规则和 DNS 启动参数。
+
+| 在卡片上看到 | 含义与操作 |
+| --- | --- |
+| 独占线路连接中 | 已检测到应用正在使用专属入口。可对照卡片上的线路名称和锁定 IP。 |
+| 独占线路已阻断 | 原线路未通过核验，程序不会自动换到其他节点。恢复线路后点 **重新核验**。 |
+| 严格保护待启用 | 已保存绑定，尚未完成授权。完全退出应用，在线路就绪后点 **启用并打开…**。 |
+| 防直连 · 已设规则 | 已限制外网直连，仍允许连接其他本机代理。需要固定到唯一入口时，请使用独占线路。 |
+
+**普通代理允许应用直连。** 严格保护和强制分流仍属实验性功能。状态检查只反映当前 TCP 连接，无法证明从未直连。系统 DNS、上游解析、未纳入保护的程序和其他服务代发的请求可能走不同路径。详见[保护与恢复指南](Windows/windows-app-guard.md)。
+
+## 更换线路
+
+例如，要把 Chrome 从东京换到大阪，先准备一条在线的大阪线路。若只有节点，进入 **我的代理 → 节点与订阅**，选中大阪节点，点 **创建线路… → 核验并创建**。
+
+1. 完全退出 Chrome。若开启了强制分流，先在 **设置 → 高级分流** 中关闭。
+2. 若卡片显示 **独占线路 · 已启用**，点它并选择 **解除并请求授权**。解除后应用可能直连，**重新授权前请保持应用关闭**。
+3. 在 Chrome 卡片点 **更多 → 更改线路**，选中大阪线路，再点 **更改线路** 确认。**解除分流…** 会删除绑定，换线时请保留绑定。
+4. 原来使用独占线路时，点 **启用并打开…** 重新授权。打开后检查卡片上的新线路和出口 IP。
+
+## 常见问题
+
+<details>
+<summary>为什么没有「严格保护」选项？</summary>
+
+严格保护适用于兼容的 Chromium、Electron 桌面程序等。能加入分流的商店应用仅支持普通代理。经核验的 Codex CLI 需要先启用独占线路，再从卡片复制启动命令到 PowerShell。
+
+</details>
+
+<details>
+<summary>如何用已导入的节点做中转？</summary>
+
+打开 **我的代理 → 出口线路 → 新增线路…**，在 **中转** 区域点选已导入的节点，再选另一个节点作为最终出口。未点选时只使用最终出口。独占线路要求固定链路，不支持备用中转。
+
+</details>
+
+<details>
+<summary>Antigravity 旧绑定启动后黑屏怎么办？</summary>
+
+完全退出 Antigravity。若卡片上出现 **修复本机连接…**，核对修复说明，点 **授权修复并打开**，按 Windows 提示授权。修复后主程序可以连接由本机语言服务独占的认证端口。
+
+</details>
+
+<details>
+<summary>如何彻底退出、迁移或卸载？</summary>
+
+关闭窗口会保留托盘进程。只想退出时，在托盘中选择 **退出并停止线路**。这会停止线路，已设置的防直连规则仍然生效。
+
+迁移安装路径或卸载前，请先退出受保护的应用，在原版 RouteBar 中关闭强制分流和全局代理，逐个解除独占线路和防直连规则，关闭登录启动，再从托盘退出。完成这些步骤后再移除原程序。迁移后在新版重新设置保护。
+
+安装目录为 `%LOCALAPPDATA%\Programs\RouteBar`。从 Windows 的「已安装的应用」卸载后，用户数据仍保留在 `%LOCALAPPDATA%\RouteBar`。再次运行相同版本的 `Setup.exe` 会进入卸载确认界面，平时请从开始菜单启动。
+
+</details>
+
+## 安装包与校验
+
+[查看所有版本](https://github.com/hust-changge/RouteBar-Windows/releases) · [v2.5.2-win24 发行说明](https://github.com/hust-changge/RouteBar-Windows/releases/tag/v2.5.2-win24)
+
+| Windows x64 下载 | 使用方式 | SHA-256 |
+| --- | --- | --- |
+| **[Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)** | 推荐。双击运行中文安装向导 | [Setup.exe.sha256](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe.sha256) |
+| [MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/RouteBar-2.5.2-win24-windows-x64.msi) | 需要直接使用 Windows Installer 时选用 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/SHA256SUMS.txt) |
+| [便携 ZIP](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/RouteBar-2.5.2-win24-windows-x64-portable.zip) | 完整解压后运行 `RouteBar.exe`，保留同目录的文件 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/SHA256SUMS.txt) |
+
+当前版本未做 Authenticode 签名，Windows 可能显示未知发布者。在下载目录打开 PowerShell，运行以下命令，将结果与对应的摘要文件逐位核对。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\Setup.exe
 ```
-
-## 保护范围
-
-- 严格保护与强制分流仍属实验性功能。独占 Chrome 会核对固定代理策略并单独拦截未授权的子进程，部分扩展的本机助手可能无法工作。Chrome 固定代理策略影响当前 Windows 用户下的所有 Chrome 配置文件。
-- 独占模式下的 Antigravity 支持核验本机语言服务，减少本机认证超时。旧绑定可在应用卡片中修复。
-- 系统服务代发的请求、未纳入保护的应用和上游 DNS 均有独立边界。详细限制和解除步骤见 [保护与恢复指南](Windows/windows-app-guard.md)。
 
 ## 从源码构建
 
