@@ -13,12 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 4 * 1024 * 1024
 # Replace a hash only after reviewing the displayed image and metadata for personal data.
 DEMO_IMAGES = {
-    "windows-apps-dark.png": "42fe6ee5698d19417c9246047373422fd020f84725d490cf3079126bc47c3f8c",
-    "windows-apps.png": "cab63d4062ebd3117c01d74bab87f8ac0055051f91ebc9b09c0d1c687e4f3d13",
+    "windows-apps-dark.png": "8845f660f045bcadd0447b6a257eb251926340b988e85f5fe9fd5133a89af69c",
+    "windows-apps.png": "e12f1b6beeeb5b1586e772c1f5b25e038a163a14992e778fc6442eb447f67a3c",
     "windows-choose.png": "c18e0da2b1888063db7a431ab2209c61c4d88d35f701ff1a9a9dbb84fb560e47",
     "windows-guard.png": "c0b2ebbe3fcdce749cfbc000235ddfb49ac0806b98d4e99c6f23cf739e0f40a5",
     "windows-import.png": "892e3ea43cfb5597d4a05518135cf1216e677ab869b56a18e69e9a041d9d22a4",
-    "windows-nodes.png": "0c13827f5c7b00dba42cc1f9ac7e55b288494a376aa4fe5614c36e37188bf97e",
+    "windows-nodes.png": "8666e3c9ad6ed7ed3b8dec90ed3f3b90fa617d534bacfd625a78d37eb2316eae",
+    "windows-relay.png": "07fbd08e8a720122b2cec3305f88706be00fa7379a5e8b224299caec2a71378c",
     "protection.png": "c856d3d68c10e779a83ae4e4244bd0cec084ba75d3d60274a266e1582dca06c2",
     "standby.png": "0e165d38c4268aba5a95de631379ffcfa683601b5165ea55063c913e966325a2",
     "apps-dark.png": "e45434a1fee6845456f582562e0a27e448d889f54a3a93103dd0c3d7aaf21273",

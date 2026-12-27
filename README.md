@@ -2,14 +2,14 @@
 
 **给每个应用单独选一条代理线路。** 例如，让 Chrome 走东京，Antigravity 走新加坡，其他应用沿用原来的网络。RouteBar 会在启动前核验出口 IP。启用独占线路后，如果检测到线路中断或出口 IP 不符，RouteBar 会断开受保护的连接，等待原线路重新通过核验。
 
-**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)**　·　Windows 10 / 11 x64　·　[图文教程](#使用教程)　·　[检查保护](#检查保护状态)　·　[更换线路](#更换线路)　·　[完整手册](Windows/README.md)　·　[DeClaude 非商用许可](LICENSE)
+**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)**　·　Windows 10 / 11 x64　·　[图文教程](#使用教程)　·　[链式代理](#配置链式代理)　·　[检查保护](#检查保护状态)　·　[更换线路](#更换线路)　·　[完整手册](Windows/README.md)　·　[DeClaude 非商用许可](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-apps-dark.png">
   <img src="docs/images/windows-apps.png" alt="我的应用中，Chrome 正通过东京 01 联网，Antigravity 已绑定新加坡 01，等待打开。全局代理已关闭。">
 </picture>
 
-*截图来自 Windows v2.5.2-win24。应用绑定、订阅、节点、延迟和 IP 均为演示数据。*
+*截图来自 Windows v2.5.2-win25。应用绑定、订阅、节点、延迟和 IP 均为演示数据。*
 
 ## 使用教程
 
@@ -17,7 +17,7 @@
 
 ### 1. 安装并选择应用
 
-1. 下载 [Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)，双击后选择 **安装**。安装包已包含运行库和代理内核，无需另装 Python 或下载 MSI。当前版本未签名，可先[核对文件摘要](#安装包与校验)。
+1. 下载 [Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)，双击后选择 **安装**。安装包已包含运行库和代理内核，无需另装 Python 或下载 MSI。当前版本未签名，可先[核对文件摘要](#安装包与校验)。
 2. 从开始菜单打开 **RouteBar for Windows**，使用普通权限运行。保存浏览器里的工作，完全退出 Chrome，包括托盘和后台进程。
 3. 在 **我的应用** 点 **＋ 选择应用**，已有应用时点 **＋ 添加应用**。选中 `chrome.exe`，核对路径，点 **下一步**。也可以把本机的 `.exe` 文件直接拖到首页。
 
@@ -27,7 +27,7 @@
 
 ### 2. 导入订阅或节点
 
-在 **选择代理** 窗口点 **导入节点…**。已有可用线路或节点时，可以直接跳到下一步。
+在 **选择代理** 窗口点 **导入节点…**。已有可用线路或节点时，可以直接跳到下一步。购买了固定 IP 并希望用订阅节点中转时，导入后请跳到[配置链式代理](#配置链式代理)。
 
 1. 选 **链接或文本**，粘贴 HTTPS 订阅链接或节点内容。手里有二维码图片或配置文件时，切换到对应的选项卡。
 2. 核对识别结果，给订阅起个名字，例如「日常网络」，点 **确认导入**。程序会优先显示刚导入的节点。
@@ -59,6 +59,18 @@
 
 授权和出口核验通过后，RouteBar 会打开 Chrome。以后从应用卡片点 **打开**，或通过 **更多 → 创建专用快捷方式…** 在桌面创建启动入口。直接使用 Chrome 原图标可能无法联网。
 
+## 配置链式代理
+
+以 **Chrome → 东京 01 → 美国家宽** 为例。东京节点负责中转，网站看到的是美国家宽的出口 IP。
+
+1. 添加应用时，在 **选择代理** 窗口选 **机场中转 + 固定 IP**。如果只想创建线路，打开 **我的代理 → 已保存线路 → ＋ 链式代理**。
+2. 粘贴代理商提供的 `服务器:端口:用户名:密码` 或代理链接，按订单选择 SOCKS5 或 HTTP。也可以直接选已保存的固定出口。
+3. 若订单指定了公网出口 IP，请填入预期 IP。网关地址和公网出口 IP 可能不同。留空时，请在核验后对照订单，确认无误再锁定。
+4. 选一个可信的订阅节点做中转。这里的 **测延迟** 会经过中转和固定出口。中转方可能看到固定代理凭据，**只测试可信节点**。**测试全部节点** 也会测试筛选后隐藏的节点。
+5. 核对底部显示的路径，点 **核验并绑定到应用**。单独建线路时点 **核验并创建**。核验失败时，检查协议、账号密码以及服务商是否要求将中转节点的出口 IP 加入白名单。
+
+![Chrome 通过东京 01 中转至美国家宽，底部显示整条线路，右侧可选用测速推荐的中转。](docs/images/windows-relay.png)
+
 ## 检查保护状态
 
 在 Chrome 中打开一个网页，再回到 **我的应用** 点 **检查状态** 或 **更多 → 检查保护状态**，查看线路出口、当前连接、防直连规则和 DNS 启动参数。
@@ -74,12 +86,11 @@
 
 ## 更换线路
 
-例如，要把 Chrome 从东京换到大阪，先准备一条在线的大阪线路。若只有节点，进入 **我的代理 → 节点与订阅**，选中大阪节点，点 **创建线路… → 核验并创建**。
+1. 完全退出目标应用及其后台进程。若已启用强制分流，请先在 **设置 → 高级分流** 中关闭。
+2. 在 **我的应用** 卡片点 **更换线路**，选择另一条在线线路或点 **＋ 新建线路…**。要换到单个订阅节点，可先在 **我的代理 → 节点与订阅** 选中节点，点 **创建线路… → 核验并创建**。
+3. 核对新线路，点 **切换并打开**。RouteBar 会先核验新出口。核验失败时保留原绑定。独占模式下，换线会保留原专属入口和系统过滤规则。
 
-1. 完全退出 Chrome。若开启了强制分流，先在 **设置 → 高级分流** 中关闭。
-2. 若卡片显示 **独占线路 · 已启用**，点它并选择 **解除并请求授权**。解除后应用可能直连，**重新授权前请保持应用关闭**。
-3. 在 Chrome 卡片点 **更多 → 更改线路**，选中大阪线路，再点 **更改线路** 确认。**解除分流…** 会删除绑定，换线时请保留绑定。
-4. 原来使用独占线路时，点 **启用并打开…** 重新授权。打开后检查卡片上的新线路和出口 IP。
+要解除应用代理，在应用完全退出后，点 **更多 → 解除应用代理… → 解除并恢复网络**，按提示完成 Windows 授权。默认保留线路。解除后原专用快捷方式失效，应用可能直连。全局代理需要单独关闭。
 
 ## 常见问题
 
@@ -91,9 +102,9 @@
 </details>
 
 <details>
-<summary>如何用已导入的节点做中转？</summary>
+<summary>如何用两个订阅节点搭建链式代理？</summary>
 
-打开 **我的代理 → 出口线路 → 新增线路…**，在 **中转** 区域点选已导入的节点，再选另一个节点作为最终出口。未点选时只使用最终出口。独占线路要求固定链路，不支持备用中转。
+打开 **我的代理 → 已保存线路 → 高级设置…**，在 **中转** 区域点选已导入的节点，再选另一个节点作为最终出口。未点选时只使用最终出口。独占线路要求固定链路，不支持备用中转。
 
 </details>
 
@@ -117,13 +128,13 @@
 
 ## 安装包与校验
 
-[查看所有版本](https://github.com/hust-changge/RouteBar-Windows/releases) · [v2.5.2-win24 发行说明](https://github.com/hust-changge/RouteBar-Windows/releases/tag/v2.5.2-win24)
+[查看所有版本](https://github.com/hust-changge/RouteBar-Windows/releases) · [v2.5.2-win25 发行说明](https://github.com/hust-changge/RouteBar-Windows/releases/tag/v2.5.2-win25)
 
 | Windows x64 下载 | 使用方式 | SHA-256 |
 | --- | --- | --- |
-| **[Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe)** | 推荐。双击运行中文安装向导 | [Setup.exe.sha256](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/Setup.exe.sha256) |
-| [MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/RouteBar-2.5.2-win24-windows-x64.msi) | 需要直接使用 Windows Installer 时选用 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/SHA256SUMS.txt) |
-| [便携 ZIP](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/RouteBar-2.5.2-win24-windows-x64-portable.zip) | 完整解压后运行 `RouteBar.exe`，保留同目录的文件 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win24/SHA256SUMS.txt) |
+| **[Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)** | 推荐。双击运行中文安装向导 | [Setup.exe.sha256](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe.sha256) |
+| [MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/RouteBar-2.5.2-win25-windows-x64.msi) | 需要直接使用 Windows Installer 时选用 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/SHA256SUMS.txt) |
+| [便携 ZIP](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/RouteBar-2.5.2-win25-windows-x64-portable.zip) | 完整解压后运行 `RouteBar.exe`，保留同目录的文件 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/SHA256SUMS.txt) |
 
 当前版本未做 Authenticode 签名，Windows 可能显示未知发布者。在下载目录打开 PowerShell，运行以下命令，将结果与对应的摘要文件逐位核对。
 
