@@ -2,7 +2,7 @@
 
 **给每个应用单独选一条代理线路。** 例如，让 Chrome 走东京，Antigravity 走新加坡，其他应用沿用原来的网络。RouteBar 会在启动前核验出口 IP。启用独占线路后，如果检测到线路中断或出口 IP 不符，RouteBar 会断开受保护的连接，等待原线路重新通过核验。
 
-**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)**　·　Windows 10 / 11 x64　·　[图文教程](#使用教程)　·　[链式代理](#配置链式代理)　·　[检查保护](#检查保护状态)　·　[更换线路](#更换线路)　·　[完整手册](Windows/README.md)　·　[DeClaude 非商用许可](LICENSE)
+**[下载 Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/Setup.exe)**　·　Windows 10 / 11 x64　·　[图文教程](#使用教程)　·　[链式代理](#配置链式代理)　·　[检查保护](#检查保护状态)　·　[更换线路](#更换线路)　·　[完整手册](Windows/README.md)　·　[DeClaude 非商用许可](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/windows-apps-dark.png">
@@ -17,7 +17,7 @@
 
 ### 1. 安装并选择应用
 
-1. 下载 [Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)，双击后选择 **安装**。安装包已包含运行库和代理内核，无需另装 Python 或下载 MSI。当前版本未签名，可先[核对文件摘要](#安装包与校验)。
+1. 下载 [Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/Setup.exe)，双击后选择 **安装**。安装包已包含运行库和代理内核，无需另装 Python 或下载 MSI。当前版本未签名，可先[核对文件摘要](#安装包与校验)。
 2. 从开始菜单打开 **RouteBar for Windows**，使用普通权限运行。保存浏览器里的工作，完全退出 Chrome，包括托盘和后台进程。
 3. 在 **我的应用** 点 **＋ 选择应用**，已有应用时点 **＋ 添加应用**。选中 `chrome.exe`，核对路径，点 **下一步**。也可以把本机的 `.exe` 文件直接拖到首页。
 
@@ -44,7 +44,7 @@
 
 ![选择代理窗口每行显示四个节点。东京 01 已选中，显示 38 ms，右上角可测试全部节点。](docs/images/windows-nodes.png)
 
-旗帜和城市默认根据节点名称识别，可在 **我的代理 → 节点与订阅 → 编辑位置** 中更正。win26 起，普通节点显示统一延迟，与 Clash Verge 使用相同的默认测速地址。红色 **!** 表示测到了耗时，但响应状态异常。出口 IP 会单独通过 HTTPS 核验。
+旗帜和城市默认根据节点名称识别，可在 **我的代理 → 节点与订阅 → 编辑位置** 中更正。从 win26 起，普通节点采用统一延迟，使用与 Clash Verge 相同的默认测速地址。红色 **!** 表示已测到耗时，但测试页未返回预期的 HTTP 204。创建或启用线路时，RouteBar 仍会通过 HTTPS 单独核验出口 IP。
 
 ### 4. 确认保护并打开 Chrome
 
@@ -128,13 +128,13 @@
 
 ## 安装包与校验
 
-[查看所有版本](https://github.com/hust-changge/RouteBar-Windows/releases) · [v2.5.2-win25 发行说明](https://github.com/hust-changge/RouteBar-Windows/releases/tag/v2.5.2-win25)
+[查看所有版本](https://github.com/hust-changge/RouteBar-Windows/releases) · [v2.5.2-win26 发行说明](https://github.com/hust-changge/RouteBar-Windows/releases/tag/v2.5.2-win26)
 
 | Windows x64 下载 | 使用方式 | SHA-256 |
 | --- | --- | --- |
-| **[Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe)** | 推荐。双击运行中文安装向导 | [Setup.exe.sha256](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/Setup.exe.sha256) |
-| [MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/RouteBar-2.5.2-win25-windows-x64.msi) | 需要直接使用 Windows Installer 时选用 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/SHA256SUMS.txt) |
-| [便携 ZIP](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/RouteBar-2.5.2-win25-windows-x64-portable.zip) | 完整解压后运行 `RouteBar.exe`，保留同目录的文件 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win25/SHA256SUMS.txt) |
+| **[Setup.exe](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/Setup.exe)** | 推荐。双击运行中文安装向导 | [Setup.exe.sha256](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/Setup.exe.sha256) |
+| [MSI 安装包](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/RouteBar-2.5.2-win26-windows-x64.msi) | 需要直接使用 Windows Installer 时选用 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/SHA256SUMS.txt) |
+| [便携 ZIP](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/RouteBar-2.5.2-win26-windows-x64-portable.zip) | 完整解压后运行 `RouteBar.exe`，保留同目录的文件 | [SHA256SUMS.txt](https://github.com/hust-changge/RouteBar-Windows/releases/download/v2.5.2-win26/SHA256SUMS.txt) |
 
 当前版本未做 Authenticode 签名，Windows 可能显示未知发布者。在下载目录打开 PowerShell，运行以下命令，将结果与对应的摘要文件逐位核对。
 
